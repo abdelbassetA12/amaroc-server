@@ -755,6 +755,7 @@ router.post("/", async (req, res) => {
     const order =
       new Order({
         orderNumber,
+        language: req.language || "ar",
 
         customer: {
           firstName:

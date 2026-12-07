@@ -357,6 +357,14 @@ const orderSchema = new mongoose.Schema(
       trim: true,
     },
 
+    // Snapshot the customer's interface language at order creation time.
+    language: {
+      type: String,
+      enum: ["ar", "en", "fr"],
+      default: "ar",
+      index: true,
+    },
+
     customer: {
       type: customerSchema,
       required: true,

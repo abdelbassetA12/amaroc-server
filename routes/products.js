@@ -2,6 +2,7 @@ const express = require("express");
 const Joi = require("joi");
 const Product = require("../models/Product");
 const protect = require("../middleware/auth");
+const { localizeProduct } = require("../utils/localization");
 
 const router = express.Router();
 
@@ -118,6 +119,26 @@ const productSchema = Joi.object({
 
   name: Joi.string().trim().min(1).max(300).required(),
 
+  translations: Joi.object({
+    name: Joi.object({ ar: Joi.string().allow(""), en: Joi.string().allow(""), fr: Joi.string().allow("") }).default({}),
+    description: Joi.object({ ar: Joi.string().allow(""), en: Joi.string().allow(""), fr: Joi.string().allow("") }).default({}),
+    shortDescription: Joi.object({ ar: Joi.string().allow(""), en: Joi.string().allow(""), fr: Joi.string().allow("") }).default({}),
+    brand: Joi.object({ ar: Joi.string().allow(""), en: Joi.string().allow(""), fr: Joi.string().allow("") }).default({}),
+    categoryName: Joi.object({ ar: Joi.string().allow(""), en: Joi.string().allow(""), fr: Joi.string().allow("") }).default({}),
+    subcategoryName: Joi.object({ ar: Joi.string().allow(""), en: Joi.string().allow(""), fr: Joi.string().allow("") }).default({}),
+    tags: Joi.object({ ar: Joi.array().items(Joi.string()), en: Joi.array().items(Joi.string()), fr: Joi.array().items(Joi.string()) }).default({}),
+    features: Joi.object({ ar: Joi.array().items(Joi.string()), en: Joi.array().items(Joi.string()), fr: Joi.array().items(Joi.string()) }).default({}),
+    colors: Joi.object({ ar: Joi.array().items(Joi.string()), en: Joi.array().items(Joi.string()), fr: Joi.array().items(Joi.string()) }).default({}),
+    sizes: Joi.object({ ar: Joi.array().items(Joi.string()), en: Joi.array().items(Joi.string()), fr: Joi.array().items(Joi.string()) }).default({}),
+    material: Joi.object({ ar: Joi.string().allow(""), en: Joi.string().allow(""), fr: Joi.string().allow("") }).default({}),
+    careInstructions: Joi.object({ ar: Joi.array().items(Joi.string()), en: Joi.array().items(Joi.string()), fr: Joi.array().items(Joi.string()) }).default({}),
+    seo: Joi.object({
+      title: Joi.object({ ar: Joi.string().allow(""), en: Joi.string().allow(""), fr: Joi.string().allow("") }).default({}),
+      description: Joi.object({ ar: Joi.string().allow(""), en: Joi.string().allow(""), fr: Joi.string().allow("") }).default({}),
+      keywords: Joi.object({ ar: Joi.array().items(Joi.string()), en: Joi.array().items(Joi.string()), fr: Joi.array().items(Joi.string()) }).default({}),
+    }).default({}),
+  }).default({}),
+
   slug: Joi.string().trim().min(1).max(300).required(),
 
   description: Joi.string().allow("").default(""),
@@ -130,12 +151,18 @@ const productSchema = Joi.object({
     id: Joi.string().trim().required(),
     name: Joi.string().trim().required(),
     slug: Joi.string().trim().required(),
+    translations: Joi.object({
+      name: Joi.object({ ar: Joi.string().allow(""), en: Joi.string().allow(""), fr: Joi.string().allow("") }).default({}),
+    }).default({}),
   }).required(),
 
   subcategory: Joi.object({
     id: Joi.string().trim().required(),
     name: Joi.string().trim().required(),
     slug: Joi.string().trim().required(),
+    translations: Joi.object({
+      name: Joi.object({ ar: Joi.string().allow(""), en: Joi.string().allow(""), fr: Joi.string().allow("") }).default({}),
+    }).default({}),
   }).allow(null),
 
   tags: Joi.array()
@@ -340,6 +367,100 @@ const productSchema = Joi.object({
    CREATE PRODUCT
 ============================================================ */
 
+
+/* ============================================================
+   CATEGORY TAXONOMY (embedded in products; additive translations)
+============================================================ */
+const categoryTranslationSchema = Joi.object({
+  ar: Joi.string().allow("").max(160),
+  en: Joi.string().allow("").max(160),
+  fr: Joi.string().allow("").max(160),
+}).default({});
+
+const buildTaxonomy = async () => {
+  const rows = await Product.find({ isDeleted: { $ne: true } })
+    .select("category subcategory")
+    .lean();
+  const categories = new Map();
+  const subcategories = new Map();
+  for (const row of rows) {
+    const category = row.category;
+    if (category?.id) {
+      const current = categories.get(String(category.id)) || { ...category, productCount: 0 };
+      current.productCount += 1;
+      categories.set(String(category.id), current);
+    }
+    const subcategory = row.subcategory;
+    if (subcategory?.id) {
+      const key = `${category?.id || ""}::${subcategory.id}`;
+      const current = subcategories.get(key) || { ...subcategory, categoryId: category?.id || "", productCount: 0 };
+      current.productCount += 1;
+      subcategories.set(key, current);
+    }
+  }
+  return { categories: [...categories.values()], subcategories: [...subcategories.values()] };
+};
+
+router.get("/categories", async (req, res) => {
+  try {
+    const taxonomy = await buildTaxonomy();
+    res.json({ success: true, ...taxonomy });
+  } catch (error) {
+    console.error("Category taxonomy fetch error:", error);
+    res.status(500).json({ success: false, message: "Unable to load categories" });
+  }
+});
+
+router.patch("/admin/categories/:categoryId/translations", protect, async (req, res) => {
+  try {
+    const schema = Joi.object({ translations: categoryTranslationSchema.required() }).required();
+    const { error, value } = schema.validate(req.body, { abortEarly: false, stripUnknown: true });
+    if (error) return res.status(400).json({ success: false, message: "Invalid category translations", details: error.details.map((item) => item.message) });
+    const categoryId = String(req.params.categoryId || "").trim();
+    if (!categoryId) return res.status(400).json({ success: false, message: "Category ID is required" });
+    const result = await Product.updateMany(
+      { "category.id": categoryId },
+      { $set: {
+        "category.translations.name.ar": value.translations.ar || "",
+        "category.translations.name.en": value.translations.en || "",
+        "category.translations.name.fr": value.translations.fr || "",
+        "translations.categoryName.ar": value.translations.ar || "",
+        "translations.categoryName.en": value.translations.en || "",
+        "translations.categoryName.fr": value.translations.fr || "",
+      } }
+    );
+    if (!result.matchedCount) return res.status(404).json({ success: false, message: "Category not found" });
+    res.json({ success: true, matchedProducts: result.matchedCount, modifiedProducts: result.modifiedCount });
+  } catch (error) {
+    console.error("Category translation update error:", error);
+    res.status(500).json({ success: false, message: "Unable to update category translations" });
+  }
+});
+
+router.patch("/admin/subcategories/:subcategoryId/translations", protect, async (req, res) => {
+  try {
+    const schema = Joi.object({ translations: categoryTranslationSchema.required(), categoryId: Joi.string().trim().allow("") }).required();
+    const { error, value } = schema.validate(req.body, { abortEarly: false, stripUnknown: true });
+    if (error) return res.status(400).json({ success: false, message: "Invalid subcategory translations", details: error.details.map((item) => item.message) });
+    const subcategoryId = String(req.params.subcategoryId || "").trim();
+    const filter = { "subcategory.id": subcategoryId };
+    if (value.categoryId) filter["category.id"] = value.categoryId;
+    const result = await Product.updateMany(filter, { $set: {
+      "subcategory.translations.name.ar": value.translations.ar || "",
+      "subcategory.translations.name.en": value.translations.en || "",
+      "subcategory.translations.name.fr": value.translations.fr || "",
+      "translations.subcategoryName.ar": value.translations.ar || "",
+      "translations.subcategoryName.en": value.translations.en || "",
+      "translations.subcategoryName.fr": value.translations.fr || "",
+    } });
+    if (!result.matchedCount) return res.status(404).json({ success: false, message: "Subcategory not found" });
+    res.json({ success: true, matchedProducts: result.matchedCount, modifiedProducts: result.modifiedCount });
+  } catch (error) {
+    console.error("Subcategory translation update error:", error);
+    res.status(500).json({ success: false, message: "Unable to update subcategory translations" });
+  }
+});
+
 router.post("/", protect, async (req, res) => {
   try {
     const { error, value } =
@@ -510,6 +631,24 @@ router.get("/", async (req, res) => {
         { shortDescription: searchRegex },
         { brand: searchRegex },
         { tags: searchRegex },
+        { "translations.name.ar": searchRegex },
+        { "translations.name.en": searchRegex },
+        { "translations.name.fr": searchRegex },
+        { "translations.description.ar": searchRegex },
+        { "translations.description.en": searchRegex },
+        { "translations.description.fr": searchRegex },
+        { "translations.shortDescription.ar": searchRegex },
+        { "translations.shortDescription.en": searchRegex },
+        { "translations.shortDescription.fr": searchRegex },
+        { "translations.categoryName.ar": searchRegex },
+        { "translations.categoryName.en": searchRegex },
+        { "translations.categoryName.fr": searchRegex },
+        { "translations.subcategoryName.ar": searchRegex },
+        { "translations.subcategoryName.en": searchRegex },
+        { "translations.subcategoryName.fr": searchRegex },
+        { "translations.tags.ar": searchRegex },
+        { "translations.tags.en": searchRegex },
+        { "translations.tags.fr": searchRegex },
       ];
     }
 
@@ -636,10 +775,16 @@ router.get("/", async (req, res) => {
         .limit(perPage)
         .lean();
 
+    // Additive localized projection; original fields and response shape remain intact.
+    const productsWithLocale = products.map((product) => ({
+      ...product,
+      localized: localizeProduct(product, req.language),
+    }));
+
     return res.status(200).json({
       success: true,
 
-      products,
+      products: productsWithLocale,
 
       pagination: {
         page: currentPage,
@@ -659,6 +804,35 @@ router.get("/", async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Server error",
+    });
+  }
+});
+
+
+/* ============================================================
+   GET /api/products/admin/:id/preview
+   ADMIN-ONLY PRODUCT PREVIEW (includes drafts/unpublished)
+============================================================ */
+router.get("/admin/:id/preview", protect, async (req, res) => {
+  try {
+    const product = await Product.findOne({
+      _id: req.params.id,
+      isDeleted: false,
+    }).lean();
+
+    if (!product) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found or deleted",
+      });
+    }
+
+    return res.status(200).json({ success: true, product });
+  } catch (error) {
+    console.error("ADMIN PRODUCT PREVIEW ERROR:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Unable to load product preview",
     });
   }
 });
@@ -684,7 +858,7 @@ router.get("/:id", async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      product,
+      product: { ...product, localized: localizeProduct(product, req.language) },
     });
   } catch (error) {
     console.error(

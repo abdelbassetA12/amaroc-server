@@ -62,6 +62,19 @@ const shippingMethodSchema = new mongoose.Schema(
       maxlength: 500,
     },
 
+    translations: {
+      name: {
+        ar: { type: String, default: "" },
+        en: { type: String, default: "" },
+        fr: { type: String, default: "" },
+      },
+      description: {
+        ar: { type: String, default: "" },
+        en: { type: String, default: "" },
+        fr: { type: String, default: "" },
+      },
+    },
+
     price: {
       type: Number,
       required: true,

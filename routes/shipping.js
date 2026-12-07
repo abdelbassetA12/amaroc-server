@@ -22,6 +22,7 @@ const formatShippingMethod = (method) => {
     name: method.name,
     code: method.code,
     description: method.description,
+    translations: method.translations || { name: {}, description: {} },
     price: Number(method.price || 0),
     currency: method.currency || "MAD",
 
@@ -155,6 +156,19 @@ const shippingMethodSchema = Joi.object({
     .allow("")
     .max(500)
     .default(""),
+
+  translations: Joi.object({
+    name: Joi.object({
+      ar: Joi.string().trim().allow("").max(100),
+      en: Joi.string().trim().allow("").max(100),
+      fr: Joi.string().trim().allow("").max(100),
+    }).default({}),
+    description: Joi.object({
+      ar: Joi.string().trim().allow("").max(500),
+      en: Joi.string().trim().allow("").max(500),
+      fr: Joi.string().trim().allow("").max(500),
+    }).default({}),
+  }).default({ name: {}, description: {} }),
 
   price: Joi.number()
     .min(0)

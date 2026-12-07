@@ -6,11 +6,14 @@ const cors = require("cors");
 const helmet = require("helmet");
 const cookieParser = require("cookie-parser");
 const rateLimit = require("express-rate-limit");
+const languageMiddleware = require("./middleware/language");
 
 const authRoutes = require("./routes/auth");
 const productRoutes = require("./routes/products");
 const shippingRoutes = require("./routes/shipping");
 const orderRoutes = require("./routes/orders");
+const newsletterRoutes = require("./routes/newsletter");
+const settingsRoutes = require("./routes/settings");
 
 const app = express();
 
@@ -76,6 +79,7 @@ app.use(
 );
 
 app.use(cookieParser());
+app.use(languageMiddleware);
 
 /*
 |--------------------------------------------------------------------------
@@ -165,6 +169,8 @@ app.use(
 
 app.use("/api/shipping", shippingRoutes);
 app.use("/api/orders", orderRoutes);
+app.use("/api/newsletter", newsletterRoutes);
+app.use("/api/settings", settingsRoutes);
 
 /*
 |--------------------------------------------------------------------------

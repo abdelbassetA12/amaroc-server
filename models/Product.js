@@ -109,6 +109,42 @@ const imageSchema = new mongoose.Schema(
 );
 
 /* ============================================================
+   MULTILINGUAL CONTENT (additive; legacy fields remain canonical fallback)
+============================================================ */
+const localizedTextSchema = new mongoose.Schema({
+  ar: { type: String, default: "" },
+  en: { type: String, default: "" },
+  fr: { type: String, default: "" },
+}, { _id: false });
+
+const localizedListSchema = new mongoose.Schema({
+  ar: { type: [String], default: [] },
+  en: { type: [String], default: [] },
+  fr: { type: [String], default: [] },
+}, { _id: false });
+
+const translationsSchema = new mongoose.Schema({
+  name: { type: localizedTextSchema, default: () => ({}) },
+  description: { type: localizedTextSchema, default: () => ({}) },
+  shortDescription: { type: localizedTextSchema, default: () => ({}) },
+  brand: { type: localizedTextSchema, default: () => ({}) },
+  categoryName: { type: localizedTextSchema, default: () => ({}) },
+  subcategoryName: { type: localizedTextSchema, default: () => ({}) },
+  tags: { type: localizedListSchema, default: () => ({}) },
+  features: { type: localizedListSchema, default: () => ({}) },
+  colors: { type: localizedListSchema, default: () => ({}) },
+  sizes: { type: localizedListSchema, default: () => ({}) },
+  material: { type: localizedTextSchema, default: () => ({}) },
+  careInstructions: { type: localizedListSchema, default: () => ({}) },
+  seo: {
+    title: { type: localizedTextSchema, default: () => ({}) },
+    description: { type: localizedTextSchema, default: () => ({}) },
+    keywords: { type: localizedListSchema, default: () => ({}) },
+  },
+}, { _id: false });
+
+
+/* ============================================================
    CATEGORY SCHEMA
 ============================================================ */
 
@@ -124,6 +160,12 @@ const categorySchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+    },
+
+    // Additive translations: legacy fields above/below remain untouched.
+    translations: {
+      type: translationsSchema,
+      default: () => ({}),
     },
 
     slug: {
@@ -153,6 +195,12 @@ const subcategorySchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+    },
+
+    // Additive translations: legacy fields above/below remain untouched.
+    translations: {
+      type: translationsSchema,
+      default: () => ({}),
     },
 
     slug: {
@@ -549,6 +597,7 @@ const seoSchema = new mongoose.Schema(
   }
 );
 
+
 /* ============================================================
    PERFUME SCHEMA
 ============================================================ */
@@ -644,6 +693,12 @@ const productSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+    },
+
+    // Additive translations: legacy fields above/below remain untouched.
+    translations: {
+      type: translationsSchema,
+      default: () => ({}),
     },
 
     slug: {
